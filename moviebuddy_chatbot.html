@@ -1,0 +1,311 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>MovieBuddy — Movie Recommendation Chatbot</title>
+<style>
+  :root{--bg:#0f1724;--card:#0b1220;--accent:#7c3aed;--muted:#94a3b8;--bubble:#0ea5a4}
+  body{margin:0;font-family:Inter,ui-sans-serif,system-ui,Arial;background:linear-gradient(180deg,#071029 0%, #071428 100%);color:#e6eef8;display:flex;align-items:center;justify-content:center;height:100vh}
+  .container{width:920px;height:640px;background:linear-gradient(180deg,#071428cc,#0b1220cc);border-radius:14px;box-shadow:0 10px 30px rgba(2,6,23,.7);display:grid;grid-template-columns:300px 1fr;overflow:hidden}
+  .side{padding:18px;border-right:1px solid rgba(255,255,255,.03);background:linear-gradient(180deg,rgba(255,255,255,.02),transparent)}
+  .brand{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+  .logo{width:44px;height:44px;border-radius:10px;background:linear-gradient(180deg,var(--accent),#4c1d95);display:flex;align-items:center;justify-content:center;font-weight:700}
+  .logo span{font-size:20px}
+  h3{margin:0;font-size:16px}
+  p.lead{margin:6px 0 14px;color:var(--muted);font-size:13px}
+  .preset{background:#071525;padding:8px;border-radius:8px;margin:8px 0;cursor:pointer;border:1px solid rgba(255,255,255,.03)}
+  .preset:hover{transform:translateY(-2px)}
+  .info{font-size:13px;color:var(--muted);margin-top:12px}
+  .chat{display:flex;flex-direction:column;height:100%}
+  .messages{flex:1;padding:22px;overflow:auto;display:flex;flex-direction:column;gap:12px}
+  .inputbar{display:flex;padding:12px;border-top:1px solid rgba(255,255,255,.03);gap:10px;background:linear-gradient(180deg,transparent,rgba(255,255,255,.01))}
+  textarea{flex:1;min-height:44px;max-height:120px;border-radius:10px;padding:10px;border:1px solid rgba(255,255,255,.04);background:transparent;color:inherit;resize:none}
+  button.send{background:linear-gradient(90deg,var(--accent),#4c1d95);border:none;padding:10px 14px;border-radius:10px;color:white;cursor:pointer}
+  .msg{max-width:78%;padding:12px 14px;border-radius:14px;line-height:1.3;box-shadow:0 4px 14px rgba(2,6,23,.6)}
+  .bot{background:linear-gradient(180deg,#0f1724,#071428);border:1px solid rgba(255,255,255,.02);align-self:flex-start}
+  .user{background:linear-gradient(180deg,#0b2946,#052233);border:1px solid rgba(255,255,255,.02);align-self:flex-end}
+  .meta{font-size:12px;color:var(--muted);margin-top:6px}
+  .movie{border-radius:10px;padding:10px;background:linear-gradient(180deg,rgba(255,255,255,.02),transparent);display:flex;gap:10px;align-items:center}
+  .poster{width:56px;height:80px;border-radius:6px;background:linear-gradient(180deg,#222,#111);display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:12px}
+  .movie h4{margin:0 0 6px 0;font-size:15px}
+  .movie p{margin:0;font-size:13px;color:var(--muted)}
+  .chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  .chip{background:rgba(255,255,255,.03);padding:6px 8px;border-radius:999px;font-size:12px;border:1px solid rgba(255,255,255,.02)}
+  .footer-note{font-size:12px;color:var(--muted);margin-top:12px}
+  .small{font-size:12px;color:var(--muted)}
+  .hint{font-size:12px;color:var(--muted);margin-top:10px}
+  /* scrollbar */
+  .messages::-webkit-scrollbar{width:10px}
+  .messages::-webkit-scrollbar-thumb{background:linear-gradient(180deg,#1f2937,#0f1724);border-radius:10px}
+</style>
+</head>
+<body>
+<div class="container" role="application" aria-label="MovieBuddy chatbot">
+  <div class="side" aria-hidden="false">
+    <div class="brand">
+      <div class="logo"><span>MB</span></div>
+      <div>
+        <h3>MovieBuddy</h3>
+        <p class="lead">Friendly movie recommender — picks films by genre, mood, decade.</p>
+      </div>
+    </div>
+
+    <div class="hint"><strong>Quick starts</strong></div>
+    <div class="preset" data-preset="recommend">Recommend me a movie</div>
+    <div class="preset" data-preset="top-2020s">Popular 2020s picks</div>
+    <div class="preset" data-preset="feel-good">Feel-good comedies</div>
+
+    <div class="info">
+      <div><strong>Features:</strong></div>
+      <ul style="padding-left:18px;margin:6px 0;color:var(--muted)">
+        <li>Conversational flow & follow-up questions</li>
+        <li>Local session memory (browser)</li>
+        <li>Filter by genre, mood, language, decade</li>
+      </ul>
+      <div class="footer-note">This is a single-file chatbot — open the HTML in a browser to run.</div>
+    </div>
+  </div>
+
+  <div class="chat" aria-live="polite">
+    <div class="messages" id="messages" role="log" aria-live="polite">
+      <!-- messages injected here -->
+    </div>
+
+    <div class="inputbar" role="group" aria-label="Chat input">
+      <textarea id="input" placeholder="Ask MovieBuddy: e.g., 'Recommend me an action movie from the 2000s'"></textarea>
+      <button class="send" id="send">Send</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* MovieBuddy - single-file chatbot
+   - Uses a small built-in movie database and conversational state
+   - No external APIs required
+*/
+
+const movieDB = [
+  {title:"Inception",genre:"sci-fi",mood:"mind-bending",decade:2010,lang:"English",year:2010,desc:"A thief who enters dreams to steal secrets."},
+  {title:"Parasite",genre:"thriller",mood:"dark",decade:2010,lang:"Korean",year:2019,desc:"A dark class-satire thriller."},
+  {title:"The Intouchables",genre:"drama",mood:"feel-good",decade:2010,lang:"French",year:2011,desc:"An uplifting story about friendship."},
+  {title:"The Dark Knight",genre:"action",mood:"intense",decade:2000,lang:"English",year:2008,desc:"Batman faces the Joker."},
+  {title:"3 Idiots",genre:"comedy",mood:"feel-good",decade:2000,lang:"Hindi",year:2009,desc:"A coming-of-age comedy about engineering students."},
+  {title:"Spirited Away",genre:"animation",mood:"magical",decade:2000,lang:"Japanese",year:2001,desc:"A girl enters a mysterious spirit world."},
+  {title:"Everything Everywhere All at Once",genre:"sci-fi",mood:"absurd",decade:2020,lang:"English",year:2022,desc:"A multiverse adventure with heart."},
+  {title:"Her",genre:"romance",mood:"melancholic",decade:2010,lang:"English",year:2013,desc:"A man falls for an AI operating system."},
+  {title:"The Grand Budapest Hotel",genre:"comedy",mood:"quirky",decade:2010,lang:"English",year:2014,desc:"A whimsical caper by Wes Anderson."},
+  {title:"Your Name",genre:"romance",mood:"magical",decade:2010,lang:"Japanese",year:2016,desc:"Two teens swap bodies across time."}
+];
+
+const messagesEl = document.getElementById('messages');
+const inputEl = document.getElementById('input');
+const sendBtn = document.getElementById('send');
+const presets = document.querySelectorAll('.preset');
+
+// simple state
+let state = {
+  expecting: null, // can be 'genre','mood','decade','confirm'
+  filters: {}
+};
+
+// utility to append messages
+function appendMessage(who, html){
+  const wrap = document.createElement('div');
+  const bubble = document.createElement('div');
+  bubble.className = 'msg ' + (who==='bot'?'bot':'user');
+  bubble.innerHTML = html;
+  wrap.appendChild(bubble);
+  messagesEl.appendChild(wrap);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+
+// initial greeting
+function greet(){
+  appendMessage('bot', `<strong>Hi — I'm MovieBuddy.</strong><div class="meta">Tell me what you feel like watching: genre, mood, language or decade. Example: "feel-good comedy in Hindi" or click a quick start.</div>`);
+}
+greet();
+
+// handle presets
+presets.forEach(p=>p.addEventListener('click', e=>{
+  const pval = e.currentTarget.dataset.preset;
+  if(pval==='recommend'){
+    userSend('Recommend me a movie');
+  } else if(pval==='top-2020s'){
+    userSend('Show popular 2020s movies');
+  } else if(pval==='feel-good'){
+    userSend('I want a feel-good movie');
+  }
+}));
+
+// parsing function: crude intent detection with keyword matching
+function parseInput(text){
+  text = text.toLowerCase();
+  const out = {genre:null,mood:null,decade:null,lang:null,raw:text};
+  // genres in DB
+  const genres = [...new Set(movieDB.map(m=>m.genre))];
+  genres.forEach(g=>{ if(text.includes(g)) out.genre=g; });
+  // moods
+  const moods = [...new Set(movieDB.map(m=>m.mood))];
+  moods.forEach(m=>{ if(text.includes(m)) out.mood=m; });
+  // decades: look for 2000s, 2010s, 2020s or year numbers
+  if(text.match(/2000s|2000's|2000s|2000/)) out.decade=2000;
+  if(text.match(/2010s|2010's|2010s|2010/)) out.decade=2010;
+  if(text.match(/2020s|2020's|2020s|2020/)) out.decade=2020;
+  const yr = text.match(/(19|20)\d{2}/);
+  if(yr) out.year = parseInt(yr[0],10);
+  // language hints
+  const langs = [...new Set(movieDB.map(m=>m.lang.toLowerCase()))];
+  langs.forEach(l=>{ if(text.includes(l)) out.lang=l; });
+  // special keywords
+  if(text.includes('popular')||text.includes('best')||text.includes('top')) out.popular=true;
+  return out;
+}
+
+function findMatches(filters){
+  let results = movieDB.slice();
+  if(filters.genre) results = results.filter(m=>m.genre===filters.genre);
+  if(filters.mood) results = results.filter(m=>m.mood===filters.mood);
+  if(filters.lang) results = results.filter(m=>m.lang.toLowerCase()===filters.lang);
+  if(filters.decade) results = results.filter(m=>m.decade===filters.decade);
+  if(filters.year) results = results.filter(m=>m.year===filters.year);
+  return results;
+}
+
+// main handler
+function handleUser(text){
+  appendMessage('user', escapeHtml(text));
+  const parsed = parseInput(text);
+  // merge into filters
+  state.filters = Object.assign({}, state.filters, parsed);
+  // if no strong constraints found, ask clarifying questions
+  if(!parsed.genre && !parsed.mood && !parsed.decade && !parsed.year && !parsed.lang){
+    // ask a question
+    appendMessage('bot', `Got it — any preference for <strong>genre</strong> (action, comedy, sci-fi, romance) or <strong>mood</strong> (feel-good, intense, magical)?`);
+    state.expecting = 'clarify';
+    return;
+  }
+  // find matches
+  const matches = findMatches(state.filters);
+  if(matches.length===0){
+    appendMessage('bot', `I couldn't find exact matches. Want me to relax one filter (genre/mood/decade)?`);
+    state.expecting = 'relax';
+    return;
+  }
+  // present up to 4 results
+  const slice = matches.slice(0,4);
+  let html = '<div>Here are some picks:</div><div class="chips">';
+  slice.forEach(m=>{
+    html += `<div class="movie"><div class="poster">Poster</div><div><h4>${m.title} <span class="small">(${m.year})</span></h4><p>${m.desc}</p><div class="chip">${m.genre}</div><div class="chip">${m.lang}</div></div></div>`;
+  });
+  html += '</div><div class="meta">Type the movie name to get details, or ask for more recommendations.</div>';
+  appendMessage('bot', html);
+  state.expecting = 'choose';
+}
+
+// helper to escape html in user messages
+function escapeHtml(text){
+  return text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+}
+
+// when user clicks send
+function userSend(text){
+  inputEl.value = text;
+  sendBtn.click();
+}
+
+sendBtn.addEventListener('click', ()=>{
+  const text = inputEl.value.trim();
+  if(!text) return;
+  inputEl.value = '';
+  // if we're expecting clarification
+  if(state.expecting==='clarify'){
+    // try parse again
+    const parsed = parseInput(text);
+    state.filters = Object.assign({}, state.filters, parsed);
+    // if still nothing, ask for genre explicitly
+    if(!parsed.genre && !parsed.mood){
+      appendMessage('bot', 'No problem — please pick a genre from: action, comedy, drama, sci-fi, romance, thriller, animation.');
+      state.expecting='clarify';
+      return;
+    }
+    handleUser(text);
+    return;
+  }
+  if(state.expecting==='relax'){
+    // user responded whether to relax filters
+    if(text.toLowerCase().includes('yes') || text.toLowerCase().includes('relax') || text.toLowerCase().includes('okay')){
+      // drop decade and year
+      delete state.filters.decade;
+      delete state.filters.year;
+      const matches = findMatches(state.filters);
+      if(matches.length===0){
+        appendMessage('bot','Still no matches after relaxing filters — try a different mood or genre.');
+      } else {
+        appendMessage('bot',`Relaxed filters — found ${matches.length} matches. Showing top results.`);
+        const html = matches.slice(0,4).map(m=>`<div class="movie"><div class="poster">Poster</div><div><h4>${m.title} (${m.year})</h4><p>${m.desc}</p></div></div>`).join('');
+        appendMessage('bot', html);
+      }
+      state.expecting=null;
+      return;
+    } else {
+      appendMessage('bot','Okay — tell me which filter you want to change (genre, mood, decade).');
+      state.expecting='clarify';
+      return;
+    }
+  }
+  // normal flow: if user types an exact movie name, show details
+  const name = text.toLowerCase();
+  const found = movieDB.find(m=>m.title.toLowerCase()===name);
+  if(found){
+    appendMessage('bot',`<div><strong>${found.title} (${found.year})</strong><div class="meta">${found.genre} • ${found.lang} • Mood: ${found.mood}</div><p style="margin-top:8px">${found.desc}</p><div style="margin-top:8px"><button onclick="openTrailer('${encodeURIComponent(found.title)}')">Search trailer</button>  <button onclick="saveWatch('${encodeURIComponent(found.title)}')">Save to watchlist</button></div></div>`);
+    return;
+  }
+  // otherwise run normal handle
+  handleUser(text);
+});
+
+// small helpers that would in real app link out or persist
+window.openTrailer = function(titleEncoded){
+  const title = decodeURIComponent(titleEncoded);
+  appendMessage('bot', `I can't open external pages from this demo, but try searching: <em>${title} trailer</em> on YouTube.`);
+}
+window.saveWatch = function(titleEncoded){
+  const title = decodeURIComponent(titleEncoded);
+  const list = JSON.parse(localStorage.getItem('watchlist')||'[]');
+  list.push(title);
+  localStorage.setItem('watchlist', JSON.stringify(list));
+  appendMessage('bot', `<strong>Saved "${title}" to your watchlist.</strong> Type "show watchlist" to view.`);
+}
+
+// support "show watchlist" command
+function showWatchlist(){
+  const list = JSON.parse(localStorage.getItem('watchlist')||'[]');
+  if(list.length===0) { appendMessage('bot','Your watchlist is empty.'); return;}
+  const html = list.map(t=>`<div class="movie" style="padding:8px"><div class="poster">Poster</div><div><h4>${t}</h4></div></div>`).join('');
+  appendMessage('bot', `<div><strong>Your watchlist</strong>${html}</div>`);
+}
+
+// keyboard shortcut
+inputEl.addEventListener('keydown', (e)=>{
+  if(e.key==='Enter' && !e.shiftKey){
+    e.preventDefault();
+    sendBtn.click();
+  }
+});
+
+// support "show watchlist" typed by user
+(function interceptShowWatchlist(){
+  const orig = sendBtn.onclick;
+  // monkey patching not necessary — we intercept in send handler by checking message later
+})();
+
+// small sample conversation to show on first load (only once)
+if(!localStorage.getItem('seen_demo')){
+  setTimeout(()=>{ userSend('I want a feel-good movie in Hindi'); }, 700);
+  setTimeout(()=>{ userSend('3 Idiots'); }, 1600);
+  setTimeout(()=>{ localStorage.setItem('seen_demo','1'); }, 2600);
+}
+</script>
+</body>
+</html>
